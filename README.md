@@ -16,7 +16,9 @@ Complete this table after training the baseline model (Problem 2). Include the s
 
 | Model | Validation PPL ↓ | Test PPL ↓ | Parameters |
 | :--- | ---: | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] | [TODO] |
+| Baseline (Problem 2) | 8.1819 | 8.0597 | 4,902,400 |
+
+Trained with `python train.py --out runs/baseline --device auto` (provided settings, CPU, 5,000 steps; best checkpoint = step 5000) and evaluated with `python evaluate.py --checkpoint runs/baseline/best.pt --split val|test`.
 
 **Report:** [Final report PDF](report/final_report.pdf) (create the `report/` directory yourself).
 
