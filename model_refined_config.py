@@ -18,6 +18,8 @@ PRESETS = {
     "preln_rope": dict(norm="pre", pos_emb="rope", mlp="gelu", dropout=0.1),
     # E3: + SwiGLU feed-forward (parameter-matched)
     "preln_rope_swiglu": dict(norm="pre", pos_emb="rope", mlp="swiglu", dropout=0.1),
+    # E5: same as E3 without dropout (5,000 x 16 x 128 = 10M tokens is only ~3 epochs)
+    "preln_rope_swiglu_drop0": dict(norm="pre", pos_emb="rope", mlp="swiglu", dropout=0.0),
 }
 DEFAULT_PRESET = "preln_rope_swiglu"
 _P = PRESETS[os.environ.get("HW8_PRESET", DEFAULT_PRESET)]
