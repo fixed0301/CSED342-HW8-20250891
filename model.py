@@ -141,7 +141,13 @@ class GPT(nn.Module):
         # Combine the embeddings, apply dropout, pass through the blocks,
         # and obtain the raw vocabulary scores using the final linear layer.
         # Output: return logits (B, T, V); do not apply softmax here.
-        raise NotImplementedError("TODO 2c: GPT forward")
+        # (B, T, C) + (T, C) broadcasts the position vectors over the batch
+        x = self.drop(token_embeddings + position_embeddings)
+        for block in self.blocks:
+            x = block(x)
+        # Unembedding: (B, T, C) -> (B, T, V) raw scores (logits)
+        logits = self.lm_head(x)
+        return logits
         # END_YOUR_CODE: 2c
 
     def num_parameters(self):
