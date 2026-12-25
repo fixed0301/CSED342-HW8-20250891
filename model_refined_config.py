@@ -1,6 +1,23 @@
 # Problem 3 (OPTIONAL): edit or extend this configuration.
 # Keep block_size=128, vocab_size=512 and at most 5M parameters.
+#
+# Each experiment is a named preset. DEFAULT_PRESET is used unless the
+# environment variable HW8_PRESET names another one, e.g.
+#   HW8_PRESET=baseline python train.py --module model_refined --out runs/r_baseline
+# The chosen fields are stored in every checkpoint, so evaluate.py and
+# sample.py rebuild the right architecture without HW8_PRESET.
+import os
 from dataclasses import dataclass
+
+PRESETS = {
+    # E0: identical to Problem 2 (post-LN "Add & Norm", learned positions, GELU MLP)
+    "baseline": dict(norm="post", pos_emb="learned", mlp="gelu", dropout=0.1),
+    # E1: pre-LN blocks + final LayerNorm (GPT-2 style)
+    "preln": dict(norm="pre", pos_emb="learned", mlp="gelu", dropout=0.1),
+}
+DEFAULT_PRESET = "preln"
+_P = PRESETS[os.environ.get("HW8_PRESET", DEFAULT_PRESET)]
+
 
 @dataclass
 class GPTConfig:
@@ -9,4 +26,7 @@ class GPTConfig:
     n_layer: int = 6
     n_head: int = 8
     n_embd: int = 256
-    dropout: float = 0.1
+    dropout: float = _P["dropout"]
+    norm: str = _P["norm"]          # "post" (Add & Norm as in the lecture) or "pre"
+    pos_emb: str = _P["pos_emb"]    # "learned"
+    mlp: str = _P["mlp"]            # "gelu"
