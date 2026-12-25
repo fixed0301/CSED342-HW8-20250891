@@ -97,13 +97,29 @@ class MLP(nn.Module):
         return self.dropout(self.c_proj(self.gelu(self.c_fc(x))))
 
 
+class SwiGLU(nn.Module):
+    """Gated FeedForward (Shazeer, 2020): c_proj(SiLU(x W_gate) * (x W_up)).
+    It has three matrices instead of two, so the hidden size is 2/3 * 4 * n_embd
+    to keep roughly the same number of parameters as the GELU MLP."""
+    def __init__(self, config):
+        super().__init__()
+        hidden = int(2 * 4 * config.n_embd / 3)
+        self.c_fc = nn.Linear(config.n_embd, 2 * hidden)  # gate and up projections fused
+        self.c_proj = nn.Linear(hidden, config.n_embd)
+        self.dropout = nn.Dropout(config.dropout)
+
+    def forward(self, x):
+        gate, up = self.c_fc(x).chunk(2, dim=-1)
+        return self.dropout(self.c_proj(F.silu(gate) * up))
+
+
 class Block(nn.Module):
     def __init__(self, config):
         super().__init__()
         self.ln_1 = nn.LayerNorm(config.n_embd, eps=1e-5)
         self.attn = CausalSelfAttention(config)
         self.ln_2 = nn.LayerNorm(config.n_embd, eps=1e-5)
-        self.mlp = MLP(config)
+        self.mlp = SwiGLU(config) if config.mlp == "swiglu" else MLP(config)
         self.pre_norm = config.norm == "pre"
 
     def forward(self, x):

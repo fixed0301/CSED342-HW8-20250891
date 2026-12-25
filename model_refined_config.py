@@ -16,8 +16,10 @@ PRESETS = {
     "preln": dict(norm="pre", pos_emb="learned", mlp="gelu", dropout=0.1),
     # E2: + rotary position embedding instead of learned absolute positions
     "preln_rope": dict(norm="pre", pos_emb="rope", mlp="gelu", dropout=0.1),
+    # E3: + SwiGLU feed-forward (parameter-matched)
+    "preln_rope_swiglu": dict(norm="pre", pos_emb="rope", mlp="swiglu", dropout=0.1),
 }
-DEFAULT_PRESET = "preln_rope"
+DEFAULT_PRESET = "preln_rope_swiglu"
 _P = PRESETS[os.environ.get("HW8_PRESET", DEFAULT_PRESET)]
 
 
@@ -31,4 +33,4 @@ class GPTConfig:
     dropout: float = _P["dropout"]
     norm: str = _P["norm"]          # "post" (Add & Norm as in the lecture) or "pre"
     pos_emb: str = _P["pos_emb"]    # "learned" or "rope"
-    mlp: str = _P["mlp"]            # "gelu"
+    mlp: str = _P["mlp"]            # "gelu" or "swiglu"
