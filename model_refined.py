@@ -26,6 +26,21 @@ def get_batch(data, batch_size, block_size, device="cpu", generator=None):
     return x, y
 
 
+def rope_tables(block_size, head_dim, base=10000.0):
+    """cos/sin tables for rotary position embedding (Su et al., 2021).
+    Pair (2i, 2i+1) of every query/key vector is rotated by angle pos * base^(-2i/d)."""
+    inv_freq = base ** (-torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim)
+    angles = torch.arange(block_size, dtype=torch.float32)[:, None] * inv_freq[None, :]
+    return angles.cos(), angles.sin()  # each (T, head_dim / 2)
+
+
+def apply_rope(x, cos, sin):
+    """Rotate x of shape (B, h, T, d) by position-dependent angles."""
+    x1, x2 = x[..., 0::2], x[..., 1::2]
+    rotated = torch.stack((x1 * cos - x2 * sin, x1 * sin + x2 * cos), dim=-1)
+    return rotated.flatten(-2)
+
+
 class CausalSelfAttention(nn.Module):
     def __init__(self, config):
         super().__init__()
@@ -43,6 +58,11 @@ class CausalSelfAttention(nn.Module):
             .view(1, 1, config.block_size, config.block_size),
             persistent=False,
         )
+        self.use_rope = config.pos_emb == "rope"
+        if self.use_rope:
+            cos, sin = rope_tables(config.block_size, self.head_dim)
+            self.register_buffer("rope_cos", cos, persistent=False)
+            self.register_buffer("rope_sin", sin, persistent=False)
 
     def forward(self, x):
         """Masked multi-head attention."""
@@ -53,6 +73,10 @@ class CausalSelfAttention(nn.Module):
                    .transpose(1, 2) for a in (q, k, v)]
         # True means the query may attend to the key position.
         mask = self.causal_mask[:, :, :length, :length]
+        if self.use_rope:
+            # q.k then depends only on the relative offset between the two positions.
+            cos, sin = self.rope_cos[:length], self.rope_sin[:length]
+            q, k = apply_rope(q, cos, sin), apply_rope(k, cos, sin)
         scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)
         scores = scores.masked_fill(~mask, float("-inf"))
         weights = self.attn_dropout(F.softmax(scores, dim=-1))
@@ -103,7 +127,8 @@ class GPT(nn.Module):
         super().__init__()
         self.config = config
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
-        self.wpe = nn.Embedding(config.block_size, config.n_embd)
+        # RoPE encodes position inside attention, so no learned position table is needed.
+        self.wpe = nn.Embedding(config.block_size, config.n_embd) if config.pos_emb == "learned" else None
         self.drop = nn.Dropout(config.dropout)
         self.blocks = nn.ModuleList([Block(config) for _ in range(config.n_layer)])
         # Pre-LN leaves the residual stream unnormalised, so normalise once before the head.
@@ -130,8 +155,9 @@ class GPT(nn.Module):
         """Predict next-token logits of shape (B, T, V), where V=512."""
         positions = torch.arange(idx.shape[1], device=idx.device)
         token_embeddings = self.wte(idx)
-        position_embeddings = self.wpe(positions)
-        x = self.drop(token_embeddings + position_embeddings)
+        if self.wpe is not None:
+            token_embeddings = token_embeddings + self.wpe(positions)
+        x = self.drop(token_embeddings)
         for block in self.blocks:
             x = block(x)
         return self.lm_head(self.ln_f(x))

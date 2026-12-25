@@ -14,8 +14,10 @@ PRESETS = {
     "baseline": dict(norm="post", pos_emb="learned", mlp="gelu", dropout=0.1),
     # E1: pre-LN blocks + final LayerNorm (GPT-2 style)
     "preln": dict(norm="pre", pos_emb="learned", mlp="gelu", dropout=0.1),
+    # E2: + rotary position embedding instead of learned absolute positions
+    "preln_rope": dict(norm="pre", pos_emb="rope", mlp="gelu", dropout=0.1),
 }
-DEFAULT_PRESET = "preln"
+DEFAULT_PRESET = "preln_rope"
 _P = PRESETS[os.environ.get("HW8_PRESET", DEFAULT_PRESET)]
 
 
@@ -28,5 +30,5 @@ class GPTConfig:
     n_embd: int = 256
     dropout: float = _P["dropout"]
     norm: str = _P["norm"]          # "post" (Add & Norm as in the lecture) or "pre"
-    pos_emb: str = _P["pos_emb"]    # "learned"
+    pos_emb: str = _P["pos_emb"]    # "learned" or "rope"
     mlp: str = _P["mlp"]            # "gelu"
