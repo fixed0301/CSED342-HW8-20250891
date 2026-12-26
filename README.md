@@ -135,8 +135,29 @@ Keep the optional model within 5M parameters and use the same dataset and evalua
 
 | Method / change (optional) | Validation PPL ↓ | Parameters |
 | :--- | ---: | ---: |
-| Baseline (Problem 2) | [TODO] | [TODO] |
-| Your experiment | [TODO] | [TODO] |
+| Baseline (Problem 2, `runs/baseline`, CPU) | 8.1819 | 4,902,400 |
+| E0: baseline re-run with `model_refined` preset `baseline` (GPU, `r0`) | 8.1922 | 4,902,400 |
+| E1: Pre-LN + final LayerNorm (`r1`) | 6.8592 | 4,902,912 |
+| E2: + RoPE instead of learned positions (`r2`) | 6.0543 | 4,870,144 |
+| E3: + parameter-matched SwiGLU (`r3`) | 5.5968 | 4,869,112 |
+| E4: E3 + peak LR 1e-3, warmup 200 (`r4`) | 5.2085 | 4,869,112 |
+| E5: E3 + dropout 0, peak LR 2e-3 (`r7`) | 5.0109 | 4,869,112 |
+| E6: E5 + warmup 500 (`r9`, best of the same-budget sweep r8–r11) | 4.9854 | 4,869,112 |
+| E7: E5 + batch 32 (`r12`; batch 64/128 overfit without dropout, r13–r15) | 4.6762 | 4,869,112 |
+| E8: E3 (dropout 0.1) + batch 64, LR 3e-3 (`r17`) | 4.3076 | 4,869,112 |
+| **Final: E3 (dropout 0.1) + batch 128, LR 3e-3, warmup 500 (`r19`)** | **4.1780** (test 4.1475) | 4,869,112 |
+
+All refined runs use 5,000 steps, seed 2026 and one NVIDIA GeForce RTX 3090. Every run's `best.pt`, `summary.json`, `history.json`, `val_metrics.json` and `run_config.json` are in `runs/r*/`; `python scripts/collect_results.py` prints the full table. Runs r0–r7 come from `bash scripts/run_refined_experiments.sh`; the others use the same commands with the preset and config below:
+
+```bash
+# r8–r11: preset preln_rope_swiglu_drop0 with configs/lr3e-3.json, lr2e-3_warm500.json, lr2e-3_minlr0.json, lr2e-3_wd0.01.json
+# r12–r15: preset preln_rope_swiglu_drop0 with configs/bs32_lr2e-3.json, bs64_lr2e-3.json, bs64_lr3e-3.json, bs128_lr3e-3.json
+# r16–r19: preset preln_rope_swiglu with configs/bs32_lr2e-3.json, bs64_lr3e-3.json, bs128_lr3e-3.json, bs128_lr3e-3_warm500.json
+HW8_PRESET=preln_rope_swiglu python train.py --module model_refined \
+    --out runs/r19_drop0.1_bs128_lr3e-3_warm500 --config configs/bs128_lr3e-3_warm500.json --device auto
+python evaluate.py --module model_refined --checkpoint runs/r19_drop0.1_bs128_lr3e-3_warm500/best.pt --split val
+python evaluate.py --module model_refined --checkpoint runs/r19_drop0.1_bs128_lr3e-3_warm500/best.pt --split test
+```
 
 Add rows as needed if you attempt this problem; otherwise, you may omit this table. Make a separate, meaningful commit for each improvement or experiment, and push your changes to GitHub as you work.
 
